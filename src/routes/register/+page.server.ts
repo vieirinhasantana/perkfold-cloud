@@ -3,6 +3,10 @@ import type { Actions, PageServerLoad } from './$types';
 import { createLocalUser, createSession } from '$lib/server/db.ts';
 import { SESSION_COOKIE_NAME, getServerEnv } from '$lib/server/env.ts';
 
+function isValidEmail(email: string): boolean {
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.user) {
 		throw redirect(303, '/app');
@@ -20,6 +24,14 @@ export const actions: Actions = {
 		if (!name || !email || password.length < 8) {
 			return fail(400, {
 				error: 'Enter your name, a valid email and a password of at least 8 characters.',
+				name,
+				email
+			});
+		}
+
+		if (!isValidEmail(email)) {
+			return fail(400, {
+				error: 'Enter a valid email address.',
 				name,
 				email
 			});

@@ -10,6 +10,10 @@ function sanitizeNext(nextUrl: string | null): string {
 	return nextUrl;
 }
 
+function isValidEmail(email: string): boolean {
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user) {
 		throw redirect(303, sanitizeNext(url.searchParams.get('next')));
@@ -30,6 +34,10 @@ export const actions: Actions = {
 
 		if (!email || !password) {
 			return fail(400, { error: 'Enter your email and password.', email });
+		}
+
+		if (!isValidEmail(email)) {
+			return fail(400, { error: 'Enter a valid email address.', email });
 		}
 
 		const auth = authenticateLocalUser(email, password);
