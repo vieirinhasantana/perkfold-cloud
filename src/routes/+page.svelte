@@ -46,8 +46,14 @@
 			<a href="#pricing">Pricing</a>
 		</nav>
 		<div class="actions">
-			<a href="/login" class="btn btn-sm">Sign in</a>
-			<a href="/register" class="btn btn-primary btn-sm">Start free</a>
+			{#if data.user}
+				<a href="/app" class="btn btn-primary btn-sm">Open console →</a>
+			{:else}
+				<a href="/login" class="btn btn-sm">Sign in</a>
+				<a href="/register" class="btn btn-primary btn-sm">
+					Start free
+				</a>
+			{/if}
 		</div>
 	</div>
 </header>
