@@ -2,161 +2,114 @@
 	import { page } from '$app/stores';
 
 	let { data, children } = $props();
+	let path = $derived($page.url.pathname);
 
-	let pathname = $derived($page.url.pathname);
+	const tabs = [
+		{ href: '/app', label: 'Home', exact: true },
+		{ href: '/app/connectors', label: 'Connectors', exact: false },
+		{ href: '/app/policies', label: 'Policy', exact: false },
+		{ href: '/app/approvals', label: 'Activity', exact: false }
+	];
+	const isOn = (t: { href: string; exact: boolean }) =>
+		t.exact ? path === t.href : path.startsWith(t.href);
 </script>
 
-<div class="console-shell">
-	<aside class="sidebar">
-		<a href="/" class="side-brand">
-			<span class="mark">◆</span>
-			<span>
-				<strong>Perkfold</strong>
-				<small class="mono">{data.workspace.slug}</small>
-			</span>
-		</a>
-
-		<nav class="side-nav">
-			<a href="/app" class:active={pathname === '/app'}>Overview</a>
-			<a href="/app/connectors" class:active={pathname.startsWith('/app/connectors')}>
-				Connectors
-			</a>
-			<a href="/app/policies" class:active={pathname.startsWith('/app/policies')}>
-				Spend policies
-			</a>
-			<a href="/app/approvals" class:active={pathname.startsWith('/app/approvals')}>
-				<span>Approvals & audit</span>
-				{#if data.pendingCount > 0}
-					<span class="badge badge-amber">{data.pendingCount}</span>
-				{/if}
-			</a>
+<header class="bar">
+	<div class="inner">
+		<a href="/" class="brand"><span>◆</span> Perkfold</a>
+		<nav>
+			{#each tabs as t}
+				<a href={t.href} class:on={isOn(t)}>
+					{t.label}
+					{#if t.href === '/app/approvals' && data.pendingCount > 0}
+						<span class="count">{data.pendingCount}</span>
+					{/if}
+				</a>
+			{/each}
 		</nav>
-
-		<div class="side-foot">
-			<div class="status-box">
-				<span class="badge" class:badge-red={data.killSwitch} class:badge-green={!data.killSwitch}>
-					{data.killSwitch ? 'KILL SWITCH ON' : 'Protection on'}
-				</span>
-			</div>
-
-			<div class="user-card">
-				<div class="user-info">
-					<strong>{data.user.name}</strong>
-					<small class="muted">{data.user.email}</small>
-				</div>
-				<form method="POST" action="/auth/logout">
-					<button type="submit" class="btn btn-sm" style="width: 100%; margin-top: 8px;">
-						Sign out
-					</button>
-				</form>
-			</div>
+		<div class="right">
+			{#if data.killSwitch}<span class="badge badge-red">Paused</span>{/if}
+			<form method="POST" action="/auth/logout">
+				<button type="submit" class="btn btn-sm" title={data.user.email}>Sign out</button>
+			</form>
 		</div>
-	</aside>
+	</div>
+</header>
 
-	<main class="console-main">
-		{@render children()}
-	</main>
-</div>
+<main class="wrap">
+	{@render children()}
+</main>
 
 <style>
-	.console-shell {
-		min-height: 100vh;
-		display: grid;
-		grid-template-columns: 260px 1fr;
+	.bar {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		background: rgba(5, 6, 10, 0.85);
+		backdrop-filter: blur(12px);
+		border-bottom: 1px solid var(--border);
 	}
-	.sidebar {
-		background: var(--bg-elevated);
-		border-right: 1px solid var(--border);
-		padding: 20px 16px;
+	.inner {
+		max-width: 880px;
+		margin: 0 auto;
+		padding: 0 20px;
+		height: 56px;
 		display: flex;
-		flex-direction: column;
-		gap: 22px;
+		align-items: center;
+		gap: 24px;
 	}
-	.side-brand {
+	.brand {
+		font-weight: 800;
+		letter-spacing: -0.02em;
+	}
+	.brand span {
+		color: var(--accent);
+	}
+	nav {
+		display: flex;
+		gap: 4px;
+		flex: 1;
+	}
+	nav a {
+		padding: 6px 12px;
+		border-radius: 8px;
+		font-size: 0.88rem;
+		color: var(--muted);
+		font-weight: 500;
+	}
+	nav a:hover {
+		color: var(--text);
+	}
+	nav a.on {
+		color: var(--text);
+		background: var(--panel-2);
+	}
+	.count {
+		margin-left: 4px;
+		padding: 1px 7px;
+		border-radius: 999px;
+		background: var(--amber);
+		color: #1a1200;
+		font-size: 0.7rem;
+		font-weight: 800;
+	}
+	.right {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 	}
-	.mark {
-		width: 32px;
-		height: 32px;
-		border-radius: 8px;
-		display: grid;
-		place-items: center;
-		font-weight: 800;
-		font-size: 0.82rem;
-		background: linear-gradient(135deg, var(--accent), var(--accent-2));
+	.wrap {
+		max-width: 880px;
+		margin: 0 auto;
+		padding: 28px 20px 80px;
 	}
-	.side-brand strong {
-		display: block;
-		font-size: 0.95rem;
-	}
-	.side-brand small {
-		display: block;
-		font-size: 0.72rem;
-		color: var(--muted);
-	}
-	.side-nav {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.side-nav a {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 9px 12px;
-		border-radius: 9px;
-		font-size: 0.88rem;
-		font-weight: 500;
-		color: var(--muted);
-		border: 1px solid transparent;
-	}
-	.side-nav a:hover {
-		color: var(--text);
-		background: rgba(255, 255, 255, 0.03);
-	}
-	.side-nav a.active {
-		color: var(--text);
-		background: var(--panel);
-		border-color: var(--border);
-		font-weight: 600;
-	}
-	.side-foot {
-		margin-top: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.user-card {
-		padding: 12px;
-		border-radius: 10px;
-		border: 1px solid var(--border);
-		background: var(--panel);
-	}
-	.user-info strong {
-		display: block;
-		font-size: 0.86rem;
-	}
-	.user-info small {
-		display: block;
-		font-size: 0.75rem;
-		word-break: break-all;
-	}
-	.console-main {
-		padding: 28px 32px 60px;
-		max-width: 1120px;
-	}
-	@media (max-width: 860px) {
-		.console-shell {
-			grid-template-columns: 1fr;
+	@media (max-width: 640px) {
+		.inner {
+			gap: 10px;
 		}
-		.sidebar {
-			border-right: none;
-			border-bottom: 1px solid var(--border);
-		}
-		.console-main {
-			padding: 20px 16px 40px;
+		nav a {
+			padding: 6px 8px;
+			font-size: 0.8rem;
 		}
 	}
 </style>

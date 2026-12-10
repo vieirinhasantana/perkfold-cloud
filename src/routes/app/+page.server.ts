@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { parseDecimalToCents } from '$lib/domain/policy-engine.ts';
 import {
 	createMcpKey,
+	decideApproval,
 	getDailyCommittedCents,
 	getPolicy,
 	listAuditEvents,
@@ -24,7 +25,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const blockedCount = events.filter(
 		(e) => e.status === 'blocked' || e.status === 'tamper_blocked' || e.status === 'denied'
 	).length;
-	const pendingCount = events.filter((e) => e.status === 'pending_human').length;
+	const pending = events.filter((e) => e.status === 'pending_human');
+	const pendingCount = pending.length;
 	const origin = getServerEnv().appOrigin || url.origin;
 
 	return {
@@ -35,11 +37,26 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		dailyCommittedCents,
 		blockedCount,
 		pendingCount,
+		pending,
 		mcpEndpoint: `${origin}/mcp/${locals.workspace!.slug}`
 	};
 };
 
 export const actions: Actions = {
+	decide: async ({ locals, request }) => {
+		const form = await request.formData();
+		const eventId = String(form.get('eventId') || '');
+		if (eventId) {
+			decideApproval(
+				locals.workspace!.id,
+				eventId,
+				form.get('decision') === 'approve',
+				locals.user!.email
+			);
+		}
+		return { decided: true };
+	},
+
 	toggleKillSwitch: async ({ locals, request }) => {
 		const form = await request.formData();
 		const enabled = form.get('enabled') === 'true';
