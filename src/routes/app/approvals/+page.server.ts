@@ -1,5 +1,6 @@
+import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { decideApproval, listAuditEvents } from '$lib/server/db.ts';
+import { decideApproval, listAuditEvents } from '#lib/server/db.ts';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const events = listAuditEvents(locals.workspace!.id, 100);
@@ -11,10 +12,19 @@ export const actions: Actions = {
 	decide: async ({ locals, request }) => {
 		const form = await request.formData();
 		const eventId = String(form.get('eventId') || '');
-		const decision = form.get('decision') === 'approve';
-		if (eventId) {
-			decideApproval(locals.workspace!.id, eventId, decision, locals.user!.email);
+		const merchant = String(form.get('merchant') || 'payment');
+		const approved = form.get('decision') === 'approve';
+		if (!eventId) {
+			return fail(400, { notice: { kind: 'error' as const, message: 'Missing approval ID.' } });
 		}
-		return { decided: true };
+		decideApproval(locals.workspace!.id, eventId, approved, locals.user!.email);
+		return {
+			notice: {
+				kind: approved ? ('success' as const) : ('warning' as const),
+				message: approved
+					? `Approved payment to ${merchant}.`
+					: `Denied payment to ${merchant}. Reserved funds released.`
+			}
+		};
 	}
 };

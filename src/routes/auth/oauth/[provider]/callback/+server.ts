@@ -1,9 +1,15 @@
 import crypto from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { createSession, upsertOAuthUser } from '$lib/server/db.ts';
-import { OAUTH_STATE_COOKIE, SESSION_COOKIE_NAME, getServerEnv } from '$lib/server/env.ts';
-import { exchangeCodeForProfile, parseOAuthProvider } from '$lib/server/oauth.ts';
+import { upsertOAuthUser } from '#lib/server/db.ts';
+import {
+	OAUTH_STATE_COOKIE,
+	OTP_COOKIE_NAME,
+	OTP_TTL_SECONDS,
+	getServerEnv
+} from '#lib/server/env.ts';
+import { exchangeCodeForProfile, parseOAuthProvider } from '#lib/server/oauth.ts';
+import { issueLoginOtp } from '#lib/server/otp.ts';
 
 function safeEquals(a: string, b: string): boolean {
 	const bufA = Buffer.from(a, 'utf8');
@@ -42,6 +48,7 @@ export const GET: RequestHandler = async ({ params, url, cookies }) => {
 	const env = getServerEnv();
 	const origin = env.appOrigin || url.origin;
 
+	let delivered = false;
 	try {
 		const profile = await exchangeCodeForProfile(
 			provider,
@@ -50,18 +57,19 @@ export const GET: RequestHandler = async ({ params, url, cookies }) => {
 			parsedCookie.codeVerifier
 		);
 		const { user } = upsertOAuthUser(profile);
-		const { token } = createSession(user.id);
-		cookies.set(SESSION_COOKIE_NAME, token, {
+		const otp = await issueLoginOtp(user.id);
+		delivered = otp.delivered;
+		cookies.set(OTP_COOKIE_NAME, otp.challengeId, {
 			path: '/',
 			httpOnly: true,
 			sameSite: 'lax',
 			secure: env.nodeEnv === 'production',
-			maxAge: 60 * 60 * 24 * 7
+			maxAge: OTP_TTL_SECONDS
 		});
 	} catch (err) {
 		console.error('[perkfold-cloud] OAuth callback failed:', err);
 		throw redirect(303, `/login?error=oauth_failed&provider=${provider}`);
 	}
 
-	throw redirect(303, '/app');
+	throw redirect(303, `/login/verify?next=%2Fapp&delivered=${delivered ? 'true' : 'false'}`);
 };

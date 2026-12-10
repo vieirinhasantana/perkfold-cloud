@@ -1,45 +1,52 @@
 <script lang="ts">
-	import { formatMoneyFromCents } from '$lib/domain/money.ts';
+	import Notice from '#lib/components/Notice.svelte';
+	import { formatMoneyFromCents } from '#lib/domain/money.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
 </script>
 
 <div class="head">
 	<div>
-		<h1>Approvals & audit trail</h1>
-		<p class="muted">
-			Transactions above the auto limit are held in an atomic reservation until a human reviews them.
+		<h1>Activity & approvals</h1>
+		<p class="muted small">
+			Review pending human approvals and inspect every deterministic policy verdict.
 		</p>
 	</div>
-	<a href="/api/export/audit" class="btn btn-sm">Export audit CSV</a>
+	<a href="/api/export/audit" class="btn btn-sm">Export CSV</a>
 </div>
 
-<div class="card" style="margin-bottom: 18px;">
-	<h2 style="margin-top: 0;">Awaiting review ({data.pending.length})</h2>
+{#if form?.notice}
+	<Notice kind={form.notice.kind} message={form.notice.message} />
+{/if}
+
+<section class="block">
+	<h2>Awaiting review ({data.pending.length})</h2>
 	{#if data.pending.length === 0}
-		<p class="muted" style="margin: 0;">No pending approvals.</p>
+		<div class="card muted small">All caught up — no pending approvals.</div>
 	{:else}
-		<div class="pending-list">
+		<div class="stack">
 			{#each data.pending as item}
-				<div class="pending-row">
-					<div>
-						<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-							<span class="badge badge-amber">PENDING</span>
+				<div class="card pending-row">
+					<div class="minw">
+						<div class="row-top">
+							<span class="badge badge-amber">Pending</span>
 							<strong class="mono">{formatMoneyFromCents(item.amountCents, item.currency)}</strong>
 							<span>to <strong>{item.merchant}</strong></span>
-							<span class="mono muted">({item.domain})</span>
 						</div>
-						<p class="muted" style="margin: 6px 0 0; font-size: 0.83rem;">{item.reason}</p>
+						<div class="muted small mono">{item.domain} · {item.rail}</div>
+						<div class="muted small" style="margin-top: 4px;">{item.reason}</div>
 					</div>
 
-					<div style="display: flex; gap: 8px;">
+					<div class="actions">
 						<form method="POST" action="?/decide">
 							<input type="hidden" name="eventId" value={item.id} />
+							<input type="hidden" name="merchant" value={item.merchant} />
 							<input type="hidden" name="decision" value="approve" />
 							<button type="submit" class="btn btn-sm btn-green">Approve</button>
 						</form>
 						<form method="POST" action="?/decide">
 							<input type="hidden" name="eventId" value={item.id} />
+							<input type="hidden" name="merchant" value={item.merchant} />
 							<input type="hidden" name="decision" value="deny" />
 							<button type="submit" class="btn btn-sm btn-red">Deny</button>
 						</form>
@@ -48,56 +55,41 @@
 			{/each}
 		</div>
 	{/if}
-</div>
+</section>
 
-<div class="card table-wrap">
-	<h2 style="margin-top: 0;">Decision history</h2>
-	<table>
-		<thead>
-			<tr>
-				<th>Time (UTC)</th>
-				<th>Rail</th>
-				<th>Merchant / domain</th>
-				<th>Amount</th>
-				<th>Idempotency / hash</th>
-				<th>Status</th>
-				<th>Reason</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each data.events as ev}
-				<tr>
-					<td class="mono muted" style="font-size: 0.76rem;">
-						{ev.createdAt.slice(0, 19).replace('T', ' ')}
-					</td>
-					<td class="mono">{ev.rail}</td>
-					<td>
+<section class="block">
+	<h2>Decision history ({data.events.length})</h2>
+	<div class="card list">
+		{#each data.events as ev}
+			<div class="ev-row">
+				<div class="ev-main">
+					<div class="row-top">
 						<strong>{ev.merchant}</strong>
-						<div class="mono muted" style="font-size: 0.75rem;">{ev.domain}</div>
-					</td>
-					<td class="mono">{formatMoneyFromCents(ev.amountCents, ev.currency)}</td>
-					<td>
-						<div class="mono" style="font-size: 0.76rem;">{ev.idempotencyKey}</div>
-						<small class="mono muted">{ev.payloadHash.slice(0, 12)}...</small>
-					</td>
-					<td>
-						<span
-							class="badge"
-							class:badge-green={ev.status === 'settled' || ev.status === 'approved_human'}
-							class:badge-amber={ev.status === 'pending_human'}
-							class:badge-red={ev.status === 'blocked' ||
-								ev.status === 'tamper_blocked' ||
-								ev.status === 'denied'}
-						>
-							{ev.status}
-						</span>
-					</td>
-					<td style="font-size: 0.82rem;">{ev.reason}</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-</div>
+						<span class="mono muted small">{ev.domain}</span>
+						<span class="badge badge-blue">{ev.rail}</span>
+					</div>
+					<div class="muted small">{ev.reason}</div>
+					<div class="muted small mono">
+						{ev.createdAt.slice(0, 19).replace('T', ' ')} UTC · key={ev.idempotencyKey}
+					</div>
+				</div>
+				<div class="ev-end">
+					<strong class="mono">{formatMoneyFromCents(ev.amountCents, ev.currency)}</strong>
+					<span
+						class="badge"
+						class:badge-green={ev.status === 'settled' || ev.status === 'approved_human'}
+						class:badge-amber={ev.status === 'pending_human'}
+						class:badge-red={ev.status === 'blocked' ||
+							ev.status === 'tamper_blocked' ||
+							ev.status === 'denied'}
+					>
+						{ev.status.replace('_', ' ')}
+					</span>
+				</div>
+			</div>
+		{/each}
+	</div>
+</section>
 
 <style>
 	.head {
@@ -106,17 +98,23 @@
 		align-items: flex-start;
 		flex-wrap: wrap;
 		gap: 12px;
-		margin-bottom: 18px;
+		margin-bottom: 22px;
 	}
 	.head h1 {
 		margin: 0 0 4px;
-		font-size: 1.5rem;
+		font-size: 1.55rem;
 	}
 	.head p {
 		margin: 0;
-		max-width: 720px;
 	}
-	.pending-list {
+	h2 {
+		margin: 0 0 10px;
+		font-size: 1rem;
+	}
+	.block {
+		margin-bottom: 28px;
+	}
+	.stack {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -127,9 +125,52 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 12px;
-		padding: 12px;
-		border-radius: 10px;
-		border: 1px solid rgba(245, 158, 11, 0.35);
-		background: var(--bg-elevated);
+		padding: 15px 18px;
+		border-color: rgba(251, 191, 36, 0.35);
+	}
+	.minw {
+		min-width: 0;
+		flex: 1;
+	}
+	.row-top {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.actions {
+		display: flex;
+		gap: 8px;
+	}
+	.list {
+		padding: 0;
+	}
+	.ev-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 14px;
+		flex-wrap: wrap;
+		padding: 14px 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.ev-row:last-child {
+		border-bottom: none;
+	}
+	.ev-main {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+		flex: 1;
+	}
+	.ev-end {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-shrink: 0;
+	}
+	.small {
+		font-size: 0.8rem;
 	}
 </style>

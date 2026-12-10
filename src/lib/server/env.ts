@@ -2,6 +2,9 @@ import type { OAuthProvider, OAuthProviderStatus } from '../domain/types.ts';
 
 export const SESSION_COOKIE_NAME = 'pf_session';
 export const OAUTH_STATE_COOKIE = 'pf_oauth_state';
+export const OTP_COOKIE_NAME = 'pf_otp';
+export const OTP_TTL_SECONDS = 600;
+export const OTP_MAX_ATTEMPTS = 5;
 
 export interface ServerEnv {
 	nodeEnv: string;
@@ -13,10 +16,14 @@ export interface ServerEnv {
 	perkfoldCoreToken: string;
 	googleClientId: string;
 	googleClientSecret: string;
-	facebookClientId: string;
-	facebookClientSecret: string;
 	githubClientId: string;
 	githubClientSecret: string;
+	smtpHost: string;
+	smtpPort: number;
+	smtpSecure: boolean;
+	smtpUser: string;
+	smtpPass: string;
+	mailFrom: string;
 }
 
 export function getServerEnv(): ServerEnv {
@@ -31,24 +38,30 @@ export function getServerEnv(): ServerEnv {
 		perkfoldCoreToken: process.env.PERKFOLD_CORE_TOKEN || '',
 		googleClientId: process.env.GOOGLE_CLIENT_ID || '',
 		googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-		facebookClientId: process.env.FACEBOOK_CLIENT_ID || '',
-		facebookClientSecret: process.env.FACEBOOK_CLIENT_SECRET || '',
 		githubClientId: process.env.GITHUB_CLIENT_ID || '',
-		githubClientSecret: process.env.GITHUB_CLIENT_SECRET || ''
+		githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
+		smtpHost: process.env.SMTP_HOST || '',
+		smtpPort: Number(process.env.SMTP_PORT || 587),
+		smtpSecure: process.env.SMTP_SECURE === 'true',
+		smtpUser: process.env.SMTP_USER || '',
+		smtpPass: process.env.SMTP_PASS || '',
+		mailFrom: process.env.MAIL_FROM || 'Perkfold <no-reply@perkfold.dev>'
 	};
 }
 
 export function isOAuthProviderConfigured(provider: OAuthProvider): boolean {
 	const env = getServerEnv();
 	if (provider === 'google') return Boolean(env.googleClientId && env.googleClientSecret);
-	if (provider === 'facebook') return Boolean(env.facebookClientId && env.facebookClientSecret);
 	return Boolean(env.githubClientId && env.githubClientSecret);
 }
 
 export function getConfiguredOAuthProviders(): OAuthProviderStatus {
 	return {
 		google: isOAuthProviderConfigured('google'),
-		facebook: isOAuthProviderConfigured('facebook'),
 		github: isOAuthProviderConfigured('github')
 	};
+}
+
+export function isEmailDeliveryConfigured(): boolean {
+	return Boolean(getServerEnv().smtpHost);
 }

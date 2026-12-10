@@ -1,6 +1,8 @@
 <script lang="ts">
 	let { data, form } = $props();
 
+	const fieldErrors = $derived((form?.errors ?? {}) as Record<string, string>);
+
 	const providerErrorText = $derived.by(() => {
 		if (data.errorParam === 'provider_not_configured') {
 			return `OAuth for "${data.providerParam || 'this provider'}" is not configured in .env yet. Add its CLIENT_ID and CLIENT_SECRET, or use email and password or the demo sandbox.`;
@@ -11,6 +13,12 @@
 		if (data.errorParam === 'oauth_failed') {
 			return 'OAuth sign-in failed. Check your CLIENT_ID, CLIENT_SECRET and redirect URI.';
 		}
+		if (data.errorParam === 'otp_expired') {
+			return 'Your verification code expired. Please sign in again to receive a new one.';
+		}
+		if (data.errorParam === 'otp_locked') {
+			return 'Too many incorrect attempts. Please sign in again to receive a new code.';
+		}
 		return null;
 	});
 </script>
@@ -18,7 +26,7 @@
 <div class="auth-wrap">
 	<div class="auth-card card">
 		<a href="/" class="auth-brand">
-			<span class="mark">◆</span>
+			<span class="mark"></span>
 			<strong>Perkfold</strong>
 		</a>
 
@@ -37,14 +45,6 @@
 				<span>Continue with Google</span>
 				<small class="badge" class:badge-green={data.oauthProviders.google}>
 					{data.oauthProviders.google ? 'Active' : 'Set in .env'}
-				</small>
-			</a>
-
-			<a href="/auth/oauth/facebook" class="btn oauth-btn">
-				<span>f</span>
-				<span>Continue with Facebook</span>
-				<small class="badge" class:badge-green={data.oauthProviders.facebook}>
-					{data.oauthProviders.facebook ? 'Active' : 'Set in .env'}
 				</small>
 			</a>
 
@@ -71,7 +71,10 @@
 					autocomplete="email"
 					value={form?.email ?? ''}
 					placeholder="you@company.com"
+					class:invalid={Boolean(fieldErrors.email)}
+					aria-invalid={Boolean(fieldErrors.email)}
 				/>
+				{#if fieldErrors.email}<small class="field-error">{fieldErrors.email}</small>{/if}
 			</div>
 			<div class="field">
 				<label for="password">Password</label>
@@ -82,7 +85,10 @@
 					required
 					autocomplete="current-password"
 					placeholder="••••••••"
+					class:invalid={Boolean(fieldErrors.password)}
+					aria-invalid={Boolean(fieldErrors.password)}
 				/>
+				{#if fieldErrors.password}<small class="field-error">{fieldErrors.password}</small>{/if}
 			</div>
 			<button type="submit" class="btn btn-primary full">Sign in</button>
 		</form>
@@ -120,11 +126,8 @@
 		width: 28px;
 		height: 28px;
 		border-radius: 7px;
-		display: grid;
-		place-items: center;
-		font-weight: 800;
-		font-size: 0.78rem;
-		background: linear-gradient(135deg, var(--accent), var(--accent-2));
+		flex-shrink: 0;
+		background: url('/logo_white.png') center/contain no-repeat;
 	}
 	h1 {
 		margin: 0 0 6px;
@@ -157,6 +160,15 @@
 	}
 	.full {
 		width: 100%;
+	}
+	.field-error {
+		display: block;
+		margin-top: 4px;
+		color: #ff8a8a;
+		font-size: 0.78rem;
+	}
+	:global(input.invalid) {
+		border-color: #ff6b6b !important;
 	}
 	.auth-foot {
 		margin: 16px 0 0;

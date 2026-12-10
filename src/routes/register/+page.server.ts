@@ -1,11 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { createLocalUser, createSession } from '$lib/server/db.ts';
-import { SESSION_COOKIE_NAME, getServerEnv } from '$lib/server/env.ts';
-
-function isValidEmail(email: string): boolean {
-	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
+import { createLocalUser } from '#lib/server/db.ts';
+import { OTP_COOKIE_NAME, OTP_TTL_SECONDS, getServerEnv } from '#lib/server/env.ts';
+import { issueLoginOtp } from '#lib/server/otp.ts';
+import { validateRegister } from '#lib/domain/validation.ts';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.user) {
@@ -20,42 +18,39 @@ export const actions: Actions = {
 		const name = String(form.get('name') || '').trim();
 		const email = String(form.get('email') || '').trim();
 		const password = String(form.get('password') || '');
+		const confirmPassword = String(form.get('confirmPassword') || '');
 
-		if (!name || !email || password.length < 8) {
-			return fail(400, {
-				error: 'Enter your name, a valid email and a password of at least 8 characters.',
-				name,
-				email
-			});
+		const errors = validateRegister({ name, email, password, confirmPassword });
+		if (Object.keys(errors).length > 0) {
+			return fail(400, { errors, name, email });
 		}
 
-		if (!isValidEmail(email)) {
-			return fail(400, {
-				error: 'Enter a valid email address.',
-				name,
-				email
-			});
-		}
-
+		const env = getServerEnv();
+		let delivered = false;
 		try {
 			const { user } = createLocalUser({ name, email, password });
-			const { token } = createSession(user.id);
-			const env = getServerEnv();
-			cookies.set(SESSION_COOKIE_NAME, token, {
+			const otp = await issueLoginOtp(user.id);
+			delivered = otp.delivered;
+			cookies.set(OTP_COOKIE_NAME, otp.challengeId, {
 				path: '/',
 				httpOnly: true,
 				sameSite: 'lax',
 				secure: env.nodeEnv === 'production',
-				maxAge: 60 * 60 * 24 * 7
+				maxAge: OTP_TTL_SECONDS
 			});
 		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not create account.';
+			const isDuplicate = /already exists/i.test(message);
 			return fail(400, {
-				error: err instanceof Error ? err.message : 'Could not create account.',
+				errors: isDuplicate ? { email: message } : { form: message },
 				name,
 				email
 			});
 		}
 
-		throw redirect(303, '/app');
+		throw redirect(
+			303,
+			`/login/verify?next=%2Fapp&delivered=${delivered ? 'true' : 'false'}`
+		);
 	}
 };

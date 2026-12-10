@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { listAuditEvents } from '$lib/server/db.ts';
+import { listAuditEvents } from '#lib/server/db.ts';
 
 function csvCell(value: string | number | null): string {
 	const raw = value === null ? '' : String(value);

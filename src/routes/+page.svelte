@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { ATTACK_SCENARIOS, COPY } from '$lib/domain/i18n.ts';
+	import { ATTACK_SCENARIOS, COPY } from "#lib/domain/i18n.ts";
 
 	let { data } = $props();
 
 	let selectedId = $state<string>(ATTACK_SCENARIOS[0].id);
-	let active = $derived(ATTACK_SCENARIOS.find((s) => s.id === selectedId) ?? ATTACK_SCENARIOS[0]);
+	let active = $derived(
+		ATTACK_SCENARIOS.find((s) => s.id === selectedId) ??
+			ATTACK_SCENARIOS[0],
+	);
 
 	const mcpSnippet = `{
   "mcpServers": {
@@ -33,7 +36,7 @@
 <header class="nav">
 	<div class="container nav-inner">
 		<a href="/" class="brand">
-			<span class="logo">◆</span>
+			<span class="logo"></span>
 			<strong>Perkfold</strong>
 		</a>
 		<nav class="links">
@@ -43,12 +46,8 @@
 			<a href="#pricing">Pricing</a>
 		</nav>
 		<div class="actions">
-			{#if data.user}
-				<a href="/app" class="btn btn-primary btn-sm">Open console →</a>
-			{:else}
-				<a href="/login" class="btn btn-sm">Sign in</a>
-				<a href="/register" class="btn btn-primary btn-sm">Start free</a>
-			{/if}
+			<a href="/login" class="btn btn-sm">Sign in</a>
+			<a href="/register" class="btn btn-primary btn-sm">Start free</a>
 		</div>
 	</div>
 </header>
@@ -64,15 +63,26 @@
 			</h1>
 			<p class="sub">{COPY.hero.subtitle}</p>
 			<div class="ctas">
-				<a href={data.user ? '/app' : '/register'} class="btn btn-primary">{COPY.hero.ctaPrimary} →</a>
-				<a href="https://github.com" class="btn">{COPY.hero.ctaSecondary}</a>
+				<a
+					href={data.user ? "/app" : "/register"}
+					class="btn btn-primary"
+				>
+					{COPY.hero.ctaPrimary} →
+				</a>
+				<a href="https://github.com" class="btn">
+					{COPY.hero.ctaSecondary}
+				</a>
 			</div>
 			<p class="fine">{COPY.hero.fine}</p>
 
 			<div class="window">
 				<div class="window-bar">
-					<span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
-					<span class="mono muted title">policy engine · live verdicts</span>
+					<span class="tl r"></span><span class="tl y"></span><span
+						class="tl g"
+					></span>
+					<span class="mono muted title">
+						policy engine · live verdicts
+					</span>
 				</div>
 				<div class="window-body">
 					{#each ATTACK_SCENARIOS as sc}
@@ -81,10 +91,13 @@
 							<span class="who">{sc.badge}</span>
 							<span
 								class="badge"
-								class:badge-red={sc.verdict === 'blocked'}
-								class:badge-amber={sc.verdict === 'pending_human'}
-								class:badge-green={sc.verdict === 'approved'}>{sc.verdictLabel}</span
+								class:badge-red={sc.verdict === "blocked"}
+								class:badge-amber={sc.verdict ===
+									"pending_human"}
+								class:badge-green={sc.verdict === "approved"}
 							>
+								{sc.verdictLabel}
+							</span>
 							<span class="mono rule">{sc.ruleCode}</span>
 						</div>
 					{/each}
@@ -154,10 +167,13 @@
 					<div class="vtop">
 						<span
 							class="badge"
-							class:badge-red={active.verdict === 'blocked'}
-							class:badge-amber={active.verdict === 'pending_human'}
-							class:badge-green={active.verdict === 'approved'}>{active.verdictLabel}</span
+							class:badge-red={active.verdict === "blocked"}
+							class:badge-amber={active.verdict ===
+								"pending_human"}
+							class:badge-green={active.verdict === "approved"}
 						>
+							{active.verdictLabel}
+						</span>
 						<span class="mono muted">{active.latencyMs}</span>
 					</div>
 					<p>{active.explanation}</p>
@@ -211,7 +227,9 @@
 			</div>
 			<div class="window">
 				<div class="window-bar">
-					<span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+					<span class="tl r"></span><span class="tl y"></span><span
+						class="tl g"
+					></span>
 					<span class="mono muted title">mcp config</span>
 				</div>
 				<pre class="code-block flat">{mcpSnippet}</pre>
@@ -224,17 +242,25 @@
 			<span class="eyebrow">{COPY.pricing.eyebrow}</span>
 			<h2>{COPY.pricing.title}</h2>
 		</div>
-		<div class="grid-3">
+		<div class="pricing-grid">
 			{#each COPY.pricing.tiers as t}
 				<div class="card tier" class:featured={t.featured}>
-					{#if t.featured}<span class="badge badge-blue pop">Most popular</span>{/if}
+					{#if t.featured}<span class="badge badge-blue pop">
+							Most popular
+						</span>{/if}
 					<h3>{t.name}</h3>
-					<div class="price"><strong>{t.price}</strong><span class="muted">{t.period}</span></div>
+					<div class="price">
+						<strong>{t.price}</strong><span class="muted">
+							{t.period}
+						</span>
+					</div>
 					<p class="muted">{t.desc}</p>
 					<ul>
 						{#each t.features as feat}<li>✓ {feat}</li>{/each}
 					</ul>
-					<a href={t.href} class="btn" class:btn-primary={t.featured}>{t.cta}</a>
+					<a href={t.href} class="btn" class:btn-primary={t.featured}>
+						{t.cta}
+					</a>
 				</div>
 			{/each}
 		</div>
@@ -243,13 +269,17 @@
 	<section class="cta container">
 		<div class="cta-box">
 			<h2>{COPY.finalCta.title}</h2>
-			<a href={data.user ? '/app' : '/register'} class="btn btn-primary">{COPY.finalCta.cta} →</a>
+			<a href={data.user ? "/app" : "/register"} class="btn btn-primary">
+				{COPY.finalCta.cta} →
+			</a>
 		</div>
 	</section>
 </main>
 
 <footer class="footer container">
-	<span>◆ Perkfold · Open source spend control for AI agents</span>
+	<span>
+		<span class="logo"></span> Perkfold · Open source spend control for AI agents
+	</span>
 	<div class="flinks">
 		<a href="/login">Sign in</a>
 		<a href="/register">Sign up</a>
@@ -262,7 +292,11 @@
 		text-align: center;
 		font-size: 0.8rem;
 		padding: 9px 16px;
-		background: linear-gradient(90deg, rgba(124, 108, 255, 0.18), rgba(61, 214, 198, 0.14));
+		background: linear-gradient(
+			90deg,
+			rgba(124, 108, 255, 0.18),
+			rgba(61, 214, 198, 0.14)
+		);
 		border-bottom: 1px solid var(--border);
 		color: #dcd8ff;
 	}
@@ -326,9 +360,16 @@
 		position: absolute;
 		inset: -200px 0 auto 0;
 		height: 620px;
-		background:
-			radial-gradient(520px 320px at 30% 40%, rgba(124, 108, 255, 0.35), transparent 70%),
-			radial-gradient(480px 300px at 70% 35%, rgba(61, 214, 198, 0.22), transparent 70%);
+		background: radial-gradient(
+				520px 320px at 30% 40%,
+				rgba(124, 108, 255, 0.35),
+				transparent 70%
+			),
+			radial-gradient(
+				480px 300px at 70% 35%,
+				rgba(61, 214, 198, 0.22),
+				transparent 70%
+			);
 		filter: blur(20px);
 		pointer-events: none;
 	}
@@ -581,7 +622,11 @@
 	}
 	.feat.wide {
 		grid-column: span 2;
-		background: linear-gradient(135deg, rgba(124, 108, 255, 0.1), var(--panel));
+		background: linear-gradient(
+			135deg,
+			rgba(124, 108, 255, 0.1),
+			var(--panel)
+		);
 	}
 	.col {
 		display: flex;
@@ -616,6 +661,18 @@
 		border: none;
 		border-radius: 0;
 	}
+	.pricing-grid {
+		max-width: 820px;
+		margin: 0 auto;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 20px;
+	}
+	@media (max-width: 760px) {
+		.pricing-grid {
+			grid-template-columns: 1fr;
+		}
+	}
 	.tier {
 		display: flex;
 		flex-direction: column;
@@ -628,15 +685,28 @@
 	}
 	.pop {
 		position: absolute;
-		top: -11px;
-		right: 18px;
+		top: -12px;
+		left: 50%;
+		transform: translateX(-50%);
+		white-space: nowrap;
+		box-shadow: 0 4px 14px rgba(10, 10, 15, 0.5);
 	}
 	.tier h3 {
 		margin: 0;
 	}
+	.price {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
 	.price strong {
 		font-size: 2.4rem;
+		line-height: 1;
 		letter-spacing: -0.03em;
+	}
+	.price .muted {
+		font-size: 0.95rem;
+		font-weight: 500;
 	}
 	.tier ul {
 		list-style: none;
@@ -656,8 +726,11 @@
 		padding: 56px 24px;
 		border-radius: 22px;
 		border: 1px solid var(--border-strong);
-		background:
-			radial-gradient(500px 220px at 50% 0%, rgba(124, 108, 255, 0.3), transparent 70%),
+		background: radial-gradient(
+				500px 220px at 50% 0%,
+				rgba(124, 108, 255, 0.3),
+				transparent 70%
+			),
 			var(--panel);
 	}
 	.cta-box h2 {

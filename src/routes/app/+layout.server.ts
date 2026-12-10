@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
-import { getPolicy, listAuditEvents } from '$lib/server/db.ts';
+import { getPolicy, listAuditEvents } from '#lib/server/db.ts';
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {
 	if (!locals.user || !locals.workspace) {

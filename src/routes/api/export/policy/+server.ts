@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { exportPolicyYaml } from '$lib/domain/policy-engine.ts';
-import { getPolicy } from '$lib/server/db.ts';
+import { exportPolicyYaml } from '#lib/domain/policy-engine.ts';
+import { getPolicy } from '#lib/server/db.ts';
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user || !locals.workspace) {

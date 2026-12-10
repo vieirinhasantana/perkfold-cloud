@@ -11,7 +11,7 @@ export interface OAuthProfile {
 }
 
 export function parseOAuthProvider(value: string): OAuthProvider | null {
-	if (value === 'google' || value === 'facebook' || value === 'github') {
+	if (value === 'google' || value === 'github') {
 		return value;
 	}
 	return null;
@@ -53,22 +53,6 @@ export function buildAuthorizationUrl(
 			url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
 			state,
 			codeVerifier: pkce.verifier
-		};
-	}
-
-	if (provider === 'facebook') {
-		if (!env.facebookClientId || !env.facebookClientSecret) return null;
-		const params = new URLSearchParams({
-			client_id: env.facebookClientId,
-			redirect_uri: redirectUri,
-			response_type: 'code',
-			scope: 'email,public_profile',
-			state
-		});
-		return {
-			url: `https://www.facebook.com/v20.0/dialog/oauth?${params.toString()}`,
-			state,
-			codeVerifier: null
 		};
 	}
 
@@ -128,39 +112,6 @@ export async function exchangeCodeForProfile(
 			email: userinfo.email,
 			name: userinfo.name || userinfo.email.split('@')[0] || 'Google User',
 			avatarUrl: userinfo.picture || null
-		};
-	}
-
-	if (provider === 'facebook') {
-		const tokenUrl = new URL('https://graph.facebook.com/v20.0/oauth/access_token');
-		tokenUrl.searchParams.set('client_id', env.facebookClientId);
-		tokenUrl.searchParams.set('client_secret', env.facebookClientSecret);
-		tokenUrl.searchParams.set('redirect_uri', redirectUri);
-		tokenUrl.searchParams.set('code', code);
-
-		const tokenResp = await fetch(tokenUrl);
-		if (!tokenResp.ok) {
-			throw new Error(`Facebook token exchange failed (${tokenResp.status}).`);
-		}
-		const tokenData = (await tokenResp.json()) as { access_token?: string };
-		const meUrl = new URL('https://graph.facebook.com/me');
-		meUrl.searchParams.set('fields', 'id,name,email,picture.type(large)');
-		meUrl.searchParams.set('access_token', tokenData.access_token ?? '');
-
-		const meResp = await fetch(meUrl);
-		if (!meResp.ok) throw new Error('Failed to fetch Facebook profile.');
-		const fb = (await meResp.json()) as {
-			id: string;
-			name?: string;
-			email?: string;
-			picture?: { data?: { url?: string } };
-		};
-		return {
-			provider: 'facebook',
-			providerAccountId: fb.id,
-			email: fb.email || `fb_${fb.id}@users.perkfold.local`,
-			name: fb.name || 'Facebook User',
-			avatarUrl: fb.picture?.data?.url || null
 		};
 	}
 

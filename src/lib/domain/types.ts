@@ -17,7 +17,7 @@ export type AuthType =
 
 export type PolicyDecision = 'approved' | 'pending_human' | 'denied';
 
-export type OAuthProvider = 'google' | 'facebook' | 'github';
+export type OAuthProvider = 'google' | 'github';
 
 export interface User {
 	id: string;
@@ -119,6 +119,25 @@ export interface PolicyEvaluationResult {
 
 export interface OAuthProviderStatus {
 	google: boolean;
-	facebook: boolean;
 	github: boolean;
+}
+
+export type AlertEventType =
+	| 'payment.blocked'
+	| 'payment.pending_approval'
+	| 'payment.tamper_blocked'
+	| 'kill_switch.changed';
+
+export interface AlertWebhookRecord {
+	id: string;
+	workspaceId: string;
+	label: string;
+	url: string;
+	events: AlertEventType[];
+	maskedSecret: string | null;
+	enabled: boolean;
+	lastStatusCode: number | null;
+	lastTriggeredAt: string | null;
+	lastError: string | null;
+	createdAt: string;
 }

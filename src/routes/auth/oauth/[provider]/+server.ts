@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { OAUTH_STATE_COOKIE, getServerEnv } from '$lib/server/env.ts';
-import { buildAuthorizationUrl, parseOAuthProvider } from '$lib/server/oauth.ts';
+import { OAUTH_STATE_COOKIE, getServerEnv } from '#lib/server/env.ts';
+import { buildAuthorizationUrl, parseOAuthProvider } from '#lib/server/oauth.ts';
 
 export const GET: RequestHandler = async ({ params, cookies, url }) => {
 	const provider = parseOAuthProvider(params.provider);

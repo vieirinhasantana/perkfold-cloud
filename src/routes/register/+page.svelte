@@ -1,11 +1,13 @@
 <script lang="ts">
 	let { data, form } = $props();
+
+	const fieldErrors = $derived((form?.errors ?? {}) as Record<string, string>);
 </script>
 
 <div class="auth-wrap">
 	<div class="auth-card card">
 		<a href="/" class="auth-brand">
-			<span class="mark">◆</span>
+			<span class="mark"></span>
 			<strong>Perkfold</strong>
 		</a>
 
@@ -14,8 +16,8 @@
 			Start free with deterministic policy, an encrypted vault and a ready MCP endpoint.
 		</p>
 
-		{#if form?.error}
-			<div class="alert alert-error">{form.error}</div>
+		{#if form?.error || form?.errors?.form}
+			<div class="alert alert-error">{form?.error || form?.errors?.form}</div>
 		{/if}
 
 		<div class="oauth-grid">
@@ -24,13 +26,6 @@
 				<span>Sign up with Google</span>
 				<small class="badge" class:badge-green={data.oauthProviders.google}>
 					{data.oauthProviders.google ? 'Active' : 'Set in .env'}
-				</small>
-			</a>
-			<a href="/auth/oauth/facebook" class="btn oauth-btn">
-				<span>f</span>
-				<span>Sign up with Facebook</span>
-				<small class="badge" class:badge-green={data.oauthProviders.facebook}>
-					{data.oauthProviders.facebook ? 'Active' : 'Set in .env'}
 				</small>
 			</a>
 			<a href="/auth/oauth/github" class="btn oauth-btn">
@@ -54,7 +49,10 @@
 					required
 					value={form?.name ?? ''}
 					placeholder="Jane Doe"
+					class:invalid={Boolean(fieldErrors.name)}
+					aria-invalid={Boolean(fieldErrors.name)}
 				/>
+				{#if fieldErrors.name}<small class="field-error">{fieldErrors.name}</small>{/if}
 			</div>
 			<div class="field">
 				<label for="email">Work email</label>
@@ -66,10 +64,13 @@
 					autocomplete="email"
 					value={form?.email ?? ''}
 					placeholder="you@company.com"
+					class:invalid={Boolean(fieldErrors.email)}
+					aria-invalid={Boolean(fieldErrors.email)}
 				/>
+				{#if fieldErrors.email}<small class="field-error">{fieldErrors.email}</small>{/if}
 			</div>
 			<div class="field">
-				<label for="password">Password (min. 8 characters)</label>
+				<label for="password">Password (min. 8 characters, letter + number)</label>
 				<input
 					id="password"
 					name="password"
@@ -78,7 +79,25 @@
 					minlength="8"
 					autocomplete="new-password"
 					placeholder="••••••••"
+					class:invalid={Boolean(fieldErrors.password)}
+					aria-invalid={Boolean(fieldErrors.password)}
 				/>
+				{#if fieldErrors.password}<small class="field-error">{fieldErrors.password}</small>{/if}
+			</div>
+			<div class="field">
+				<label for="confirmPassword">Confirm password</label>
+				<input
+					id="confirmPassword"
+					name="confirmPassword"
+					type="password"
+					required
+					minlength="8"
+					autocomplete="new-password"
+					placeholder="••••••••"
+					class:invalid={Boolean(fieldErrors.confirmPassword)}
+					aria-invalid={Boolean(fieldErrors.confirmPassword)}
+				/>
+				{#if fieldErrors.confirmPassword}<small class="field-error">{fieldErrors.confirmPassword}</small>{/if}
 			</div>
 			<button type="submit" class="btn btn-primary full">Create account →</button>
 		</form>
@@ -110,11 +129,8 @@
 		width: 28px;
 		height: 28px;
 		border-radius: 7px;
-		display: grid;
-		place-items: center;
-		font-weight: 800;
-		font-size: 0.78rem;
-		background: linear-gradient(135deg, var(--accent), var(--accent-2));
+		flex-shrink: 0;
+		background: url('/logo_white.png') center/contain no-repeat;
 	}
 	h1 {
 		margin: 0 0 6px;
@@ -147,6 +163,15 @@
 	}
 	.full {
 		width: 100%;
+	}
+	.field-error {
+		display: block;
+		margin-top: 4px;
+		color: #ff8a8a;
+		font-size: 0.78rem;
+	}
+	:global(input.invalid) {
+		border-color: #ff6b6b !important;
 	}
 	.auth-foot {
 		margin: 16px 0 0;

@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import { getServerEnv } from './env.ts';
 
-const DEV_FALLBACK_KEY_MATERIAL = 'perkfold-cloud-dev-only-key-do-not-use-in-production';
-
-let _warnedFallback = false;
+let _ephemeralDevKey: Buffer | null = null;
 
 function getAesKey(): Buffer {
 	const env = getServerEnv();
@@ -12,13 +10,13 @@ function getAesKey(): Buffer {
 		if (env.nodeEnv === 'production') {
 			throw new Error('ENCRYPTION_KEY environment variable is required in production.');
 		}
-		if (!_warnedFallback) {
-			_warnedFallback = true;
+		if (!_ephemeralDevKey) {
+			_ephemeralDevKey = crypto.randomBytes(32);
 			console.warn(
-				'[perkfold-cloud] Using development fallback ENCRYPTION_KEY. Set ENCRYPTION_KEY in .env.'
+				'[perkfold-cloud] ENCRYPTION_KEY is not set. Using an ephemeral runtime key for development only. Set ENCRYPTION_KEY in .env.'
 			);
 		}
-		return crypto.createHash('sha256').update(DEV_FALLBACK_KEY_MATERIAL, 'utf8').digest();
+		return _ephemeralDevKey;
 	}
 	if (/^[0-9a-fA-F]{64}$/.test(raw)) {
 		return Buffer.from(raw, 'hex');
@@ -51,7 +49,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 /**
- * Encrypts a BYO credential at rest using AES-256-GCM.
+ * Encrypts a BYO credential or webhook secret at rest using AES-256-GCM.
  */
 export function encryptSecret(plaintext: string): string {
 	const key = getAesKey();
@@ -90,4 +88,8 @@ export function generateSecureToken(prefix = ''): string {
 
 export function sha256Hex(value: string): string {
 	return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+export function hmacSha256Hex(secret: string, payload: string): string {
+	return crypto.createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
 }

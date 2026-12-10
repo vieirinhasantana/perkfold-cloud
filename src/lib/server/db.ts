@@ -4,6 +4,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { computePayloadHash, evaluatePolicy } from '../domain/policy-engine.ts';
 import type {
+	AlertEventType,
+	AlertWebhookRecord,
 	AuditEventRecord,
 	AuthType,
 	ConnectorType,
@@ -15,6 +17,7 @@ import type {
 	Workspace
 } from '../domain/types.ts';
 import {
+	decryptSecret,
 	encryptSecret,
 	generateSecureToken,
 	hashPassword,
@@ -22,7 +25,7 @@ import {
 	sha256Hex,
 	verifyPassword
 } from './crypto.ts';
-import { getServerEnv } from './env.ts';
+import { OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS, getServerEnv } from './env.ts';
 
 let _db: DatabaseSync | null = null;
 
@@ -72,6 +75,17 @@ function initSchema(db: DatabaseSync): void {
 			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 			token_hash TEXT NOT NULL UNIQUE,
 			expires_at TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS otp_challenges (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			code_hash TEXT NOT NULL,
+			purpose TEXT NOT NULL DEFAULT 'login',
+			attempts INTEGER NOT NULL DEFAULT 0,
+			expires_at TEXT NOT NULL,
+			consumed_at TEXT,
 			created_at TEXT NOT NULL
 		);
 
@@ -149,6 +163,21 @@ function initSchema(db: DatabaseSync): void {
 			decided_by TEXT,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
+		);
+
+		CREATE TABLE IF NOT EXISTS alert_webhooks (
+			id TEXT PRIMARY KEY,
+			workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+			label TEXT NOT NULL,
+			url TEXT NOT NULL,
+			events_json TEXT NOT NULL,
+			encrypted_secret TEXT,
+			masked_secret TEXT,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			last_status_code INTEGER,
+			last_triggered_at TEXT,
+			last_error TEXT,
+			created_at TEXT NOT NULL
 		);
 	`);
 }
@@ -509,6 +538,185 @@ export function getSessionContext(token: string): { user: User; workspace: Works
 export function deleteSession(token: string): void {
 	if (!token) return;
 	getDb().prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256Hex(token));
+}
+
+function timingSafeEqualHex(a: string, b: string): boolean {
+	const bufA = Buffer.from(a, 'utf8');
+	const bufB = Buffer.from(b, 'utf8');
+	return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
+export interface OtpChallenge {
+	id: string;
+	userId: string;
+	purpose: string;
+	attempts: number;
+	expiresAt: string;
+	consumedAt: string | null;
+	codeHash: string;
+}
+
+export function createOtpChallenge(
+	userId: string,
+	purpose = 'login',
+	ttlSeconds = OTP_TTL_SECONDS
+): { challengeId: string; code: string; expiresAt: string } {
+	const db = getDb();
+	// Invalidate any previous outstanding challenge for this user + purpose.
+	db.prepare('DELETE FROM otp_challenges WHERE user_id = ? AND purpose = ?').run(userId, purpose);
+	const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+	const challengeId = `otp_${crypto.randomUUID()}`;
+	const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+	db.prepare(
+		'INSERT INTO otp_challenges (id, user_id, code_hash, purpose, attempts, expires_at, consumed_at, created_at) VALUES (?, ?, ?, ?, 0, ?, NULL, ?)'
+	).run(challengeId, userId, sha256Hex(`${challengeId}:${code}`), purpose, expiresAt, nowIso());
+	return { challengeId, code, expiresAt };
+}
+
+export function getOtpChallenge(challengeId: string): OtpChallenge | null {
+	if (!challengeId) return null;
+	const row = getDb()
+		.prepare('SELECT * FROM otp_challenges WHERE id = ?')
+		.get(challengeId) as Record<string, unknown> | undefined;
+	if (!row) return null;
+	return {
+		id: String(row.id),
+		userId: String(row.user_id),
+		purpose: String(row.purpose),
+		attempts: Number(row.attempts),
+		expiresAt: String(row.expires_at),
+		consumedAt: row.consumed_at ? String(row.consumed_at) : null,
+		codeHash: String(row.code_hash)
+	};
+}
+
+export type OtpVerifyResult =
+	| { ok: true; userId: string }
+	| {
+			ok: false;
+			reason: 'not_found' | 'expired' | 'consumed' | 'too_many_attempts' | 'invalid';
+			attemptsLeft?: number;
+	  };
+
+export function verifyOtpChallenge(challengeId: string, code: string): OtpVerifyResult {
+	const db = getDb();
+	const challenge = getOtpChallenge(challengeId);
+	if (!challenge) return { ok: false, reason: 'not_found' };
+	if (challenge.consumedAt) return { ok: false, reason: 'consumed' };
+	if (challenge.expiresAt <= nowIso()) return { ok: false, reason: 'expired' };
+	if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+		return { ok: false, reason: 'too_many_attempts', attemptsLeft: 0 };
+	}
+	const expected = sha256Hex(`${challengeId}:${code.trim()}`);
+	db.prepare('UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?').run(challengeId);
+	if (timingSafeEqualHex(expected, challenge.codeHash)) {
+		db.prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ?').run(nowIso(), challengeId);
+		return { ok: true, userId: challenge.userId };
+	}
+	return {
+		ok: false,
+		reason: 'invalid',
+		attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - (challenge.attempts + 1))
+	};
+}
+
+export function getUserById(userId: string): User | null {
+	const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(userId) as
+		| Record<string, unknown>
+		| undefined;
+	return row ? mapUserRow(row) : null;
+}
+
+export function hasPassword(userId: string): boolean {
+	const row = getDb().prepare('SELECT password_hash FROM users WHERE id = ?').get(userId) as
+		| { password_hash?: string | null }
+		| undefined;
+	return Boolean(row?.password_hash);
+}
+
+export function updateUserName(userId: string, name: string): User {
+	const trimmed = name.trim();
+	getDb().prepare('UPDATE users SET name = ? WHERE id = ?').run(trimmed, userId);
+	const user = getUserById(userId);
+	if (!user) throw new Error('User not found.');
+	return user;
+}
+
+export function changeUserPassword(
+	userId: string,
+	currentPassword: string,
+	newPassword: string
+): { ok: true } | { ok: false; error: string } {
+	const db = getDb();
+	const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId) as
+		| { password_hash?: string | null }
+		| undefined;
+	if (!row) return { ok: false, error: 'User not found.' };
+	const existingHash = row.password_hash ? String(row.password_hash) : null;
+	if (existingHash) {
+		if (!currentPassword) return { ok: false, error: 'Enter your current password.' };
+		if (!verifyPassword(currentPassword, existingHash)) {
+			return { ok: false, error: 'Current password is incorrect.' };
+		}
+	}
+	db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+		hashPassword(newPassword),
+		userId
+	);
+	return { ok: true };
+}
+
+export interface SessionRecord {
+	id: string;
+	createdAt: string;
+	expiresAt: string;
+	isCurrent: boolean;
+}
+
+export function getSessionIdByToken(token: string): string | null {
+	if (!token) return null;
+	const row = getDb()
+		.prepare('SELECT id FROM sessions WHERE token_hash = ?')
+		.get(sha256Hex(token)) as { id?: string } | undefined;
+	return row?.id ? String(row.id) : null;
+}
+
+export function listUserSessions(userId: string, currentToken: string): SessionRecord[] {
+	const currentHash = currentToken ? sha256Hex(currentToken) : '';
+	const rows = getDb()
+		.prepare(
+			'SELECT id, token_hash, expires_at, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC'
+		)
+		.all(userId, nowIso()) as Record<string, unknown>[];
+	return rows.map((row) => ({
+		id: String(row.id),
+		createdAt: String(row.created_at),
+		expiresAt: String(row.expires_at),
+		isCurrent: String(row.token_hash) === currentHash
+	}));
+}
+
+export function revokeSession(userId: string, sessionId: string): void {
+	getDb().prepare('DELETE FROM sessions WHERE id = ? AND user_id = ?').run(sessionId, userId);
+}
+
+export function revokeOtherSessions(userId: string, currentToken: string): number {
+	const db = getDb();
+	if (!currentToken) {
+		const result = db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+		return Number(result.changes ?? 0);
+	}
+	const result = db
+		.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?')
+		.run(userId, sha256Hex(currentToken));
+	return Number(result.changes ?? 0);
+}
+
+export function listLinkedProviders(userId: string): OAuthProvider[] {
+	const rows = getDb()
+		.prepare('SELECT provider FROM oauth_accounts WHERE user_id = ? ORDER BY provider ASC')
+		.all(userId) as Array<{ provider: string }>;
+	return rows.map((row) => row.provider as OAuthProvider);
 }
 
 export function getPolicy(workspaceId: string): SpendPolicy {
@@ -935,4 +1143,119 @@ export function decideApproval(
 			 WHERE id = ? AND workspace_id = ? AND status = 'pending_human'`
 		)
 		.run(newStatus, newDecision, reason, reviewerEmail, now, eventId, workspaceId);
+}
+
+function mapWebhookRow(r: Record<string, unknown>): AlertWebhookRecord {
+	return {
+		id: String(r.id),
+		workspaceId: String(r.workspace_id),
+		label: String(r.label),
+		url: String(r.url),
+		events: JSON.parse(String(r.events_json)) as AlertEventType[],
+		maskedSecret: r.masked_secret ? String(r.masked_secret) : null,
+		enabled: Boolean(r.enabled),
+		lastStatusCode: r.last_status_code != null ? Number(r.last_status_code) : null,
+		lastTriggeredAt: r.last_triggered_at ? String(r.last_triggered_at) : null,
+		lastError: r.last_error ? String(r.last_error) : null,
+		createdAt: String(r.created_at)
+	};
+}
+
+export function listAlertWebhooks(workspaceId: string): AlertWebhookRecord[] {
+	const rows = getDb()
+		.prepare('SELECT * FROM alert_webhooks WHERE workspace_id = ? ORDER BY created_at DESC')
+		.all(workspaceId) as Record<string, unknown>[];
+	return rows.map(mapWebhookRow);
+}
+
+export function createAlertWebhook(input: {
+	workspaceId: string;
+	label: string;
+	url: string;
+	events: AlertEventType[];
+	rawSecret?: string;
+}): AlertWebhookRecord {
+	const id = `whk_${crypto.randomUUID()}`;
+	const now = nowIso();
+	const trimmedSecret = (input.rawSecret || '').trim();
+	const encrypted = trimmedSecret ? encryptSecret(trimmedSecret) : null;
+	const masked = trimmedSecret ? maskSecret(trimmedSecret) : null;
+
+	getDb()
+		.prepare(
+			`INSERT INTO alert_webhooks (
+				id, workspace_id, label, url, events_json, encrypted_secret, masked_secret, enabled, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+		)
+		.run(
+			id,
+			input.workspaceId,
+			input.label.trim() || 'Alert Webhook',
+			input.url.trim(),
+			JSON.stringify(input.events),
+			encrypted,
+			masked,
+			now
+		);
+
+	return listAlertWebhooks(input.workspaceId).find((w) => w.id === id)!;
+}
+
+export function toggleAlertWebhook(workspaceId: string, webhookId: string): boolean | null {
+	const db = getDb();
+	db.prepare(
+		'UPDATE alert_webhooks SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END WHERE id = ? AND workspace_id = ?'
+	).run(webhookId, workspaceId);
+	const row = db
+		.prepare('SELECT enabled FROM alert_webhooks WHERE id = ? AND workspace_id = ?')
+		.get(webhookId, workspaceId) as { enabled?: number } | undefined;
+	return row ? Boolean(row.enabled) : null;
+}
+
+export function deleteAlertWebhook(workspaceId: string, webhookId: string): void {
+	getDb()
+		.prepare('DELETE FROM alert_webhooks WHERE id = ? AND workspace_id = ?')
+		.run(webhookId, workspaceId);
+}
+
+export function getActiveWebhooksForEvent(
+	workspaceId: string,
+	eventType: AlertEventType
+): Array<{ record: AlertWebhookRecord; signingSecret: string | null }> {
+	const rows = getDb()
+		.prepare('SELECT * FROM alert_webhooks WHERE workspace_id = ? AND enabled = 1')
+		.all(workspaceId) as Record<string, unknown>[];
+
+	return rows
+		.map((r) => ({
+			record: mapWebhookRow(r),
+			signingSecret: r.encrypted_secret ? decryptSecret(String(r.encrypted_secret)) : null
+		}))
+		.filter(({ record }) => record.events.includes(eventType));
+}
+
+export function getWebhookWithSecret(
+	workspaceId: string,
+	webhookId: string
+): { record: AlertWebhookRecord; signingSecret: string | null } | null {
+	const row = getDb()
+		.prepare('SELECT * FROM alert_webhooks WHERE id = ? AND workspace_id = ?')
+		.get(webhookId, workspaceId) as Record<string, unknown> | undefined;
+	if (!row) return null;
+	return {
+		record: mapWebhookRow(row),
+		signingSecret: row.encrypted_secret ? decryptSecret(String(row.encrypted_secret)) : null
+	};
+}
+
+export function recordWebhookDelivery(
+	webhookId: string,
+	statusCode: number | null,
+	errorMsg: string | null
+): void {
+	getDb()
+		.prepare(
+			'UPDATE alert_webhooks SET last_status_code = ?, last_triggered_at = ?, last_error = ? WHERE id = ?'
+		)
+		.run(statusCode, nowIso(), errorMsg, webhookId);
 }

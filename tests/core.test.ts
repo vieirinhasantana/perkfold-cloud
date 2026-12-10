@@ -9,6 +9,16 @@ import {
 } from '../src/lib/domain/policy-engine.ts';
 import type { PaymentConnectorRecord, SpendPolicy } from '../src/lib/domain/types.ts';
 import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from '../src/lib/server/crypto.ts';
+import {
+	maskEmail,
+	safeNextPath,
+	validateEmail,
+	validateLogin,
+	validateName,
+	validateOtpCode,
+	validatePassword,
+	validateRegister
+} from '../src/lib/domain/validation.ts';
 
 const basePolicy: SpendPolicy = {
 	workspaceId: 'ws_test',
@@ -201,5 +211,55 @@ describe('Perkfold Cloud vault crypto & password hashing', () => {
 		const parts = ciphertext.split(':');
 		parts[3] = parts[3].slice(0, -2) + 'aa';
 		assert.throws(() => decryptSecret(parts.join(':')));
+	});
+});
+
+describe('Perkfold Cloud field validation', () => {
+	it('validates email, name, password and OTP formats', () => {
+		assert.equal(validateEmail('jane@example.com'), null);
+		assert.ok(validateEmail('not-an-email'));
+		assert.ok(validateEmail(''));
+		assert.equal(validateName('Jane Doe'), null);
+		assert.ok(validateName('J'));
+		assert.equal(validatePassword('secret123'), null);
+		assert.ok(validatePassword('short1'));
+		assert.ok(validatePassword('allletters'));
+		assert.ok(validatePassword('12345678'));
+		assert.equal(validateOtpCode('123456'), null);
+		assert.ok(validateOtpCode('12345'));
+		assert.ok(validateOtpCode('abcdef'));
+	});
+
+	it('returns per-field errors for login and register', () => {
+		const loginErrors = validateLogin({ email: 'bad', password: '' });
+		assert.ok(loginErrors.email);
+		assert.ok(loginErrors.password);
+
+		const registerErrors = validateRegister({
+			name: '',
+			email: 'bad',
+			password: 'weak',
+			confirmPassword: 'different'
+		});
+		assert.ok(registerErrors.name);
+		assert.ok(registerErrors.email);
+		assert.ok(registerErrors.password);
+		assert.ok(registerErrors.confirmPassword);
+
+		const ok = validateRegister({
+			name: 'Jane Doe',
+			email: 'jane@example.com',
+			password: 'secret123',
+			confirmPassword: 'secret123'
+		});
+		assert.deepEqual(ok, {});
+	});
+
+	it('sanitizes redirects and masks emails', () => {
+		assert.equal(safeNextPath('/app/policies'), '/app/policies');
+		assert.equal(safeNextPath('https://evil.example'), '/app');
+		assert.equal(safeNextPath('//evil.example'), '/app');
+		assert.equal(safeNextPath(null), '/app');
+		assert.equal(maskEmail('jane@example.com'), 'j***@example.com');
 	});
 });

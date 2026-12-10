@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { formatMoneyFromCents } from '$lib/domain/money.ts';
+	import Notice from '#lib/components/Notice.svelte';
+	import { formatMoneyFromCents } from '#lib/domain/money.ts';
 
 	let { data, form } = $props();
 
@@ -13,27 +14,53 @@
 	let token = $derived(form?.createdKey || 'YOUR_MCP_KEY');
 	let snippet = $derived(
 		JSON.stringify(
-			{ mcpServers: { perkfold: { url: data.mcpEndpoint, headers: { Authorization: `Bearer ${token}` } } } },
+			{
+				mcpServers: {
+					perkfold: {
+						url: data.mcpEndpoint,
+						headers: { Authorization: `Bearer ${token}` }
+					}
+				}
+			},
 			null,
 			2
 		)
 	);
+
 	let copied = $state(false);
-	async function copy() {
-		await navigator.clipboard.writeText(snippet);
-		copied = true;
-		setTimeout(() => (copied = false), 1500);
+	async function copySnippet() {
+		try {
+			await navigator.clipboard.writeText(snippet);
+			copied = true;
+			setTimeout(() => (copied = false), 1800);
+		} catch {
+			copied = false;
+		}
 	}
 </script>
 
+{#if form?.notice}
+	<Notice kind={form.notice.kind} message={form.notice.message} />
+{/if}
+
 <div class="top">
-	<div>
-		<h1>{money(data.dailyCommittedCents)} <span class="muted">of {money(data.policy.dailyHardCapCents)} today</span></h1>
+	<div class="spend-head">
+		<span class="label">Today's spend</span>
+		<h1>
+			{money(data.dailyCommittedCents)}
+			<span class="muted">of {money(data.policy.dailyHardCapCents)} daily cap</span>
+		</h1>
 		<div class="bar"><div class="fill" style="width: {pct}%"></div></div>
 	</div>
+
 	<form method="POST" action="?/toggleKillSwitch">
 		<input type="hidden" name="enabled" value={String(!data.policy.killSwitch)} />
-		<button type="submit" class="btn btn-sm" class:btn-red={!data.policy.killSwitch} class:btn-green={data.policy.killSwitch}>
+		<button
+			type="submit"
+			class="btn btn-sm"
+			class:btn-red={!data.policy.killSwitch}
+			class:btn-green={data.policy.killSwitch}
+		>
 			{data.policy.killSwitch ? 'Resume agents' : 'Pause all agents'}
 		</button>
 	</form>
@@ -41,23 +68,26 @@
 
 {#if data.pending.length > 0}
 	<section class="block">
-		<h2>Needs your approval</h2>
+		<h2>Needs your approval ({data.pending.length})</h2>
 		{#each data.pending as p}
-			<div class="card row">
-				<div>
-					<strong class="mono">{money(p.amountCents)}</strong> to {p.merchant}
-					<div class="muted small">{p.domain}</div>
+			<div class="card row pending-card">
+				<div class="minw">
+					<div class="row-title">
+						<strong class="mono">{formatMoneyFromCents(p.amountCents, p.currency)}</strong>
+						<span>to {p.merchant}</span>
+					</div>
+					<div class="muted small mono">{p.domain} · {p.rail}</div>
 				</div>
 				<div class="btns">
 					<form method="POST" action="?/decide">
 						<input type="hidden" name="eventId" value={p.id} />
 						<input type="hidden" name="decision" value="approve" />
-						<button class="btn btn-sm btn-green">Approve</button>
+						<button type="submit" class="btn btn-sm btn-green">Approve</button>
 					</form>
 					<form method="POST" action="?/decide">
 						<input type="hidden" name="eventId" value={p.id} />
 						<input type="hidden" name="decision" value="deny" />
-						<button class="btn btn-sm btn-red">Deny</button>
+						<button type="submit" class="btn btn-sm btn-red">Deny</button>
 					</form>
 				</div>
 			</div>
@@ -66,35 +96,50 @@
 {/if}
 
 <section class="block">
-	<h2>Connect your agent</h2>
-	<p class="muted small">Paste this into Claude, Cursor or any MCP client. No payment keys ever reach the agent.</p>
-	{#if form?.createdKey}
-		<div class="alert alert-success">New key created. Copy it now, it is shown once.</div>
-	{/if}
+	<div class="between">
+		<h2>Connect your agent</h2>
+		<a href="/app/connectors" class="muted small">
+			{data.connectors.filter((c) => c.enabled).length} active rail(s) →
+		</a>
+	</div>
+	<p class="muted small" style="margin: 0 0 12px;">
+		Paste this MCP config into Claude, Cursor or your agent runtime. Payment secrets stay in the
+		server vault.
+	</p>
+
 	<div class="code-wrap">
 		<pre class="code-block">{snippet}</pre>
-		<button class="btn btn-sm copy" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+		<button type="button" class="btn btn-sm copy" onclick={copySnippet}>
+			{copied ? '✓ Copied' : 'Copy'}
+		</button>
 	</div>
-	<form method="POST" action="?/createKey" class="inline">
-		<input type="hidden" name="label" value="MCP key" />
-		<button class="btn btn-sm">Create new key</button>
-	</form>
-	{#if data.keys.length}
-		<details>
-			<summary>Manage keys ({data.keys.filter((k) => !k.revokedAt).length} active)</summary>
-			{#each data.keys as k}
-				<div class="row slim">
-					<span class="mono small">{k.prefix} <span class="muted">· {k.label}</span></span>
-					{#if k.revokedAt}
-						<span class="badge badge-red">Revoked</span>
-					{:else}
-						<form method="POST" action="?/revokeKey">
-							<input type="hidden" name="keyId" value={k.id} />
-							<button class="btn btn-sm">Revoke</button>
-						</form>
-					{/if}
-				</div>
-			{/each}
+
+	<div class="key-bar">
+		<form method="POST" action="?/createKey">
+			<input type="hidden" name="label" value="MCP Key" />
+			<button type="submit" class="btn btn-sm">Generate new MCP key</button>
+		</form>
+		<a href="/app/alerts" class="btn btn-sm">Configure alert webhooks</a>
+	</div>
+
+	{#if data.keys.length > 0}
+		<details class="sub-details">
+			<summary>Manage MCP keys ({data.keys.filter((k) => !k.revokedAt).length} active)</summary>
+			<div class="card list" style="margin-top: 8px;">
+				{#each data.keys as k}
+					<div class="row slim">
+						<span class="mono small">{k.prefix} <span class="muted">· {k.label}</span></span>
+						{#if k.revokedAt}
+							<span class="badge badge-red">Revoked</span>
+						{:else}
+							<form method="POST" action="?/revokeKey">
+								<input type="hidden" name="keyId" value={k.id} />
+								<button type="submit" class="btn btn-sm btn-red">Revoke</button>
+							</form>
+						{/if}
+					</div>
+				{/each}
+			</div>
 		</details>
 	{/if}
 </section>
@@ -105,14 +150,14 @@
 		<a href="/app/approvals" class="muted small">View all →</a>
 	</div>
 	{#if data.events.length === 0}
-		<p class="muted">No payments yet.</p>
+		<div class="card muted small">No payments recorded yet.</div>
 	{:else}
 		<div class="card list">
 			{#each data.events.slice(0, 5) as e}
 				<div class="row slim">
-					<div>
+					<div class="minw">
 						<strong>{e.merchant}</strong>
-						<span class="muted small mono"> {e.domain}</span>
+						<div class="muted small mono">{e.domain} · {e.rail}</div>
 					</div>
 					<div class="end">
 						<span class="mono">{formatMoneyFromCents(e.amountCents, e.currency)}</span>
@@ -120,9 +165,12 @@
 							class="badge"
 							class:badge-green={e.status === 'settled' || e.status === 'approved_human'}
 							class:badge-amber={e.status === 'pending_human'}
-							class:badge-red={e.status === 'blocked' || e.status === 'tamper_blocked' || e.status === 'denied'}
-							>{e.status.replace('_', ' ')}</span
+							class:badge-red={e.status === 'blocked' ||
+								e.status === 'tamper_blocked' ||
+								e.status === 'denied'}
 						>
+							{e.status.replace('_', ' ')}
+						</span>
 					</div>
 				</div>
 			{/each}
@@ -132,29 +180,34 @@
 
 <details class="block">
 	<summary>Test a payment against your policy</summary>
-	{#if form?.simError}<div class="alert alert-error">{form.simError}</div>{/if}
-	{#if form?.simResult}
-		<div
-			class="alert"
-			class:alert-success={form.simResult.decision === 'approved'}
-			class:alert-error={form.simResult.decision === 'denied'}
-			class:alert-info={form.simResult.decision === 'pending_human'}
-		>
-			<strong>{form.simResult.status.replace('_', ' ')}</strong>{form.replayed ? ' (replay)' : ''}: {form.simResult.reason}
-		</div>
-	{/if}
-	<form method="POST" action="?/simulatePayment" class="test">
-		<select name="rail">
-			{#each data.connectors as c}<option value={c.name}>{c.name}</option>{/each}
-		</select>
-		<input name="amount" value="25.00" aria-label="Amount" />
-		<input name="domain" value="api.openai.com" aria-label="Domain" />
-		<input name="idempotencyKey" value={`test-${data.events.length + 1}`} aria-label="Idempotency key" />
-		<input type="hidden" name="merchant" value="Test merchant" />
-		<input type="hidden" name="category" value="" />
-		<input type="hidden" name="currency" value={data.policy.currency} />
-		<button class="btn btn-primary btn-sm">Run</button>
-	</form>
+	<div class="card" style="margin-top: 10px;">
+		<form method="POST" action="?/simulatePayment" class="test-grid">
+			<div class="field">
+				<label for="sim-rail">Rail</label>
+				<select id="sim-rail" name="rail">
+					{#each data.connectors as c}
+						<option value={c.name}>{c.name}</option>
+					{/each}
+				</select>
+			</div>
+			<div class="field">
+				<label for="sim-amount">Amount ({data.policy.currency})</label>
+				<input id="sim-amount" name="amount" value="25.00" required />
+			</div>
+			<div class="field">
+				<label for="sim-domain">Domain</label>
+				<input id="sim-domain" name="domain" value="api.openai.com" required />
+			</div>
+			<div class="field">
+				<label for="sim-idem">Idempotency key</label>
+				<input id="sim-idem" name="idempotencyKey" value={`test-${data.events.length + 1}`} required />
+			</div>
+			<input type="hidden" name="merchant" value="Test Merchant" />
+			<input type="hidden" name="category" value="" />
+			<input type="hidden" name="currency" value={data.policy.currency} />
+			<button type="submit" class="btn btn-primary btn-sm">Run test</button>
+		</form>
+	</div>
 </details>
 
 <style>
@@ -164,17 +217,26 @@
 		align-items: flex-end;
 		gap: 16px;
 		margin-bottom: 28px;
+		flex-wrap: wrap;
 	}
-	.top > div {
+	.spend-head {
 		flex: 1;
+		min-width: 240px;
+	}
+	.label {
+		font-size: 0.74rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
+		font-weight: 600;
 	}
 	h1 {
-		margin: 0 0 10px;
+		margin: 4px 0 10px;
 		font-size: 1.9rem;
 		letter-spacing: -0.03em;
 	}
 	h1 .muted {
-		font-size: 1rem;
+		font-size: 0.96rem;
 		font-weight: 500;
 	}
 	h2 {
@@ -192,26 +254,42 @@
 		background: linear-gradient(90deg, var(--accent), var(--accent-2));
 	}
 	.block {
-		margin-bottom: 30px;
+		margin-bottom: 28px;
+	}
+	.between {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
 	}
 	.row {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
+		flex-wrap: wrap;
 	}
-	.card.row {
+	.minw {
+		min-width: 0;
+	}
+	.row-title {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.pending-card {
 		margin-bottom: 8px;
 		padding: 14px 18px;
 		border-color: rgba(251, 191, 36, 0.35);
 	}
-	.slim {
-		padding: 11px 16px;
-		border-bottom: 1px solid var(--border);
-		font-size: 0.88rem;
-	}
 	.list {
 		padding: 0;
+	}
+	.slim {
+		padding: 12px 16px;
+		border-bottom: 1px solid var(--border);
+		font-size: 0.88rem;
 	}
 	.list .slim:last-child {
 		border-bottom: none;
@@ -219,51 +297,51 @@
 	.end {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 10px;
+		flex-shrink: 0;
 	}
 	.btns {
 		display: flex;
-		gap: 6px;
+		gap: 8px;
 	}
 	.small {
 		font-size: 0.8rem;
 	}
-	.between {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-	}
 	.code-wrap {
 		position: relative;
-		margin-bottom: 10px;
+		margin-bottom: 12px;
 	}
 	.copy {
 		position: absolute;
 		top: 10px;
 		right: 10px;
 	}
-	.inline {
-		display: inline-block;
+	.key-bar {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.sub-details {
+		margin-top: 10px;
 	}
 	summary {
 		cursor: pointer;
 		color: var(--muted);
 		font-size: 0.86rem;
-		margin: 10px 0;
+		font-weight: 500;
 	}
-	.test {
+	.test-grid {
 		display: grid;
-		grid-template-columns: 1fr 100px 1.2fr 1.2fr auto;
-		gap: 8px;
-		margin-top: 10px;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+		align-items: end;
 	}
-	@media (max-width: 700px) {
-		.test {
-			grid-template-columns: 1fr 1fr;
-		}
-		.top {
-			flex-direction: column;
-			align-items: stretch;
+	.test-grid .field {
+		margin-bottom: 0;
+	}
+	@media (max-width: 640px) {
+		.test-grid {
+			grid-template-columns: 1fr;
 		}
 	}
 </style>

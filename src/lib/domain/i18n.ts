@@ -93,44 +93,44 @@ export const COPY = {
 		eyebrow: 'Get started',
 		title: 'Protect an agent in three steps',
 		items: [
-			{ num: '1', title: 'Create a workspace', desc: 'Sign in with Google, GitHub, Facebook or email.' },
+			{ num: '1', title: 'Create a workspace', desc: 'Sign in with Google, GitHub or email.' },
 			{ num: '2', title: 'Connect a rail and set limits', desc: 'Add your own credentials to the vault, then set caps and allowlists.' },
 			{ num: '3', title: 'Paste the MCP config', desc: 'Your agent now pays through Perkfold with zero secrets locally.' }
 		]
 	},
 	pricing: {
 		eyebrow: 'Pricing',
-		title: 'Start free. Scale when agents do.',
+		title: 'Two simple plans. Free to start, Pro to scale.',
 		tiers: [
 			{
-				name: 'Open Source',
-				price: '$0',
-				period: 'self-hosted',
-				desc: 'The full engine under your control.',
-				features: ['Policy engine and ledger', 'Stripe, EVM / x402, webhooks', 'CSV audit export'],
-				cta: 'Self-host',
-				href: '/register',
-				featured: false
-			},
-			{
-				name: 'Cloud Starter',
+				name: 'Free',
 				price: '$0',
 				period: '/month',
-				desc: 'The fastest way to try it.',
-				features: ['1 workspace, 2 connectors', 'Encrypted vault and OAuth login', 'Simulator and approval queue', 'policy.yaml and connectors.yaml export'],
+				desc: 'Everything you need to protect your first agents or self-host the open-source core.',
+				features: [
+					'1 workspace & up to 2 BYO connectors',
+					'Deterministic policy engine & daily hard caps',
+					'Human-in-the-loop approvals & kill switch',
+					'1 alert webhook & YAML/CSV export'
+				],
 				cta: 'Start free',
 				href: '/register',
-				featured: true
+				featured: false
 			},
 			{
-				name: 'Cloud Pro',
+				name: 'Pro',
 				price: '$49',
 				period: '/month',
-				desc: 'For teams running agents in production.',
-				features: ['Unlimited connectors', 'Multiple agents and scoped keys', 'Approval webhooks (Slack / A2A)', 'Tamper-evident audit trail'],
-				cta: 'Start Pro trial',
+				desc: 'For teams running autonomous AI agents in production across multiple payment rails.',
+				features: [
+					'Unlimited BYO connectors (Stripe, USDC, Brex, Ramp, webhooks)',
+					'Unlimited scoped MCP keys & multi-agent policies',
+					'Unlimited signed alert webhooks (Slack, Discord, PagerDuty)',
+					'Full compliance audit trail & priority support'
+				],
+				cta: 'Start Pro',
 				href: '/register',
-				featured: false
+				featured: true
 			}
 		]
 	},
