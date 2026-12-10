@@ -1,13 +1,14 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
-import adapter from '@sveltejs/adapter-node';
+import adapterNetlify from '@sveltejs/adapter-netlify';
+import adapterNode from '@sveltejs/adapter-node';
+
+const adapter = process.env.NETLIFY ? adapterNetlify() : adapterNode({ out: 'build' });
 
 export default defineConfig({
 	plugins: [
 		sveltekit({
-			adapter: adapter({
-				out: 'build'
-			}),
+			adapter,
 			csp: {
 				mode: 'auto',
 				directives: {
